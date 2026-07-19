@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import ControlPanel from './components/ControlPanel';
 import ChartPanel from './components/ChartPanel';
+import CalendarPage from './components/CalendarPage';
 import DataTable from './components/DataTable';
 import FileUploadZone from './components/FileUploadZone';
 import { saveExcelDataToMySql, uploadExcelFile } from './services/excelApi';
@@ -18,6 +19,7 @@ export default function App() {
   const [success, setSuccess] = useState('');
   const [savingToMySql, setSavingToMySql] = useState(false);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [saveSuccessDialogOpen, setSaveSuccessDialogOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -62,6 +64,7 @@ export default function App() {
     setError('');
     setSuccess('');
     setSaveDialogOpen(false);
+    setSaveSuccessDialogOpen(false);
 
     try {
       const extractedRows = await uploadExcelFile(file);
@@ -97,6 +100,8 @@ export default function App() {
     try {
       const result = await saveExcelDataToMySql(selectedFile?.name || 'uploaded-workbook', data);
       setSuccess(`${result?.rowsInserted || data.length} rows saved to MySQL table ${result?.table || 'excel_upload_rows'}.`);
+      setSaveDialogOpen(false);
+      setSaveSuccessDialogOpen(true);
     } catch (requestError) {
       const message = requestError?.response?.data?.message || requestError?.message || 'Failed to save data to MySQL.';
       setError(message);
@@ -113,6 +118,7 @@ export default function App() {
 
     setError('');
     setSuccess('');
+    setSaveSuccessDialogOpen(false);
     setSaveDialogOpen(true);
   };
 
@@ -122,6 +128,10 @@ export default function App() {
     }
 
     setSaveDialogOpen(false);
+  };
+
+  const closeSaveSuccessDialog = () => {
+    setSaveSuccessDialogOpen(false);
   };
 
   const handleReset = () => {
@@ -136,6 +146,7 @@ export default function App() {
     setSuccess('');
     setSavingToMySql(false);
     setSaveDialogOpen(false);
+    setSaveSuccessDialogOpen(false);
     setPage(1);
     setScreen('landing');
   };
@@ -149,47 +160,164 @@ export default function App() {
 
   return (
     <main className="min-h-screen px-4 py-6 text-slate-900 sm:px-6 lg:px-8">
-      {screen === 'landing' ? (
-        <LandingPage
-          loading={loading}
-          error={error}
-          onUpload={handleFileSelected}
-          fileName={selectedFile?.name || ''}
-        />
-      ) : (
-        <ResultsPage
-          summary={derivedSummary}
-          canRenderChart={canRenderChart}
-          columns={columns}
-          xAxis={xAxis}
-          yAxis={yAxis}
-          chartType={chartType}
-          onXAxisChange={setXAxis}
-          onYAxisChange={setYAxis}
-          onChartTypeChange={setChartType}
-          data={data}
-          page={page}
-          onPageChange={setPage}
-          loading={loading}
-          error={error}
-          success={success}
-          selectedFile={selectedFile}
-          onBack={handleReset}
-          onUploadAnother={handleReset}
-          onSaveToMySql={openSaveDialog}
-          onConfirmSaveToMySql={handleSaveToMySql}
-          onCancelSaveToMySql={closeSaveDialog}
-          savingToMySql={savingToMySql}
-          saveDialogOpen={saveDialogOpen}
-        />
-      )}
+      <AppNavbar
+        screen={screen}
+        loading={loading}
+        rowsCount={data.length}
+        columnsCount={columns.length}
+        selectedFile={selectedFile}
+        savingToMySql={savingToMySql}
+        onSaveToMySql={openSaveDialog}
+        onUploadAnother={handleReset}
+        onNavigate={setScreen}
+      />
+
+      <div className="pt-6">
+        {screen === 'calendar' ? (
+          <CalendarPage />
+        ) : screen === 'landing' ? (
+          <LandingPage
+            loading={loading}
+            error={error}
+            onUpload={handleFileSelected}
+            fileName={selectedFile?.name || ''}
+          />
+        ) : (
+          <ResultsPage
+            summary={derivedSummary}
+            canRenderChart={canRenderChart}
+            columns={columns}
+            xAxis={xAxis}
+            yAxis={yAxis}
+            chartType={chartType}
+            onXAxisChange={setXAxis}
+            onYAxisChange={setYAxis}
+            onChartTypeChange={setChartType}
+            data={data}
+            page={page}
+            onPageChange={setPage}
+            loading={loading}
+            error={error}
+            success={success}
+            selectedFile={selectedFile}
+            onBack={handleReset}
+            onUploadAnother={handleReset}
+            onSaveToMySql={openSaveDialog}
+            onConfirmSaveToMySql={handleSaveToMySql}
+            onCancelSaveToMySql={closeSaveDialog}
+            onCloseSaveSuccess={closeSaveSuccessDialog}
+            savingToMySql={savingToMySql}
+            saveDialogOpen={saveDialogOpen}
+            saveSuccessDialogOpen={saveSuccessDialogOpen}
+          />
+        )}
+      </div>
     </main>
+  );
+}
+
+function AppNavbar({
+  screen,
+  loading,
+  rowsCount,
+  columnsCount,
+  selectedFile,
+  savingToMySql,
+  onSaveToMySql,
+  onUploadAnother,
+  onNavigate
+}) {
+  const isResults = screen === 'results';
+  const isCalendar = screen === 'calendar';
+  const statusText = isCalendar ? 'Calendar workspace' : loading ? 'Parsing workbook' : isResults ? 'Dashboard ready' : 'Ready to upload';
+  const fileName = selectedFile?.name || 'No file selected';
+
+  return (
+    <header className="sticky top-4 z-40 mx-auto w-full max-w-7xl">
+      <nav className="rounded-[1.75rem] border border-white/70 bg-white/85 px-4 py-3 shadow-glow backdrop-blur-xl">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-slate-950 text-white shadow-lg shadow-slate-950/20">
+              <WorkbookGlyph />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-base font-bold text-slate-950 sm:text-lg">Excel Dashboard Studio</h1>
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${isResults ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : isCalendar ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-200' : 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'}`}>
+                  {statusText}
+                </span>
+              </div>
+              <p className="mt-1 truncate text-sm text-slate-500">{isCalendar ? 'Plan tasks, deadlines, reminders, and team ownership' : fileName}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 md:flex-row md:items-center lg:justify-end">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate(rowsCount > 0 ? 'results' : 'landing')}
+                className={`rounded-2xl px-4 py-2.5 text-sm font-semibold transition ${!isCalendar ? 'bg-slate-950 text-white shadow' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+              >
+                Dashboard
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('calendar')}
+                className={`rounded-2xl px-4 py-2.5 text-sm font-semibold transition ${isCalendar ? 'bg-slate-950 text-white shadow' : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+              >
+                Calendar
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <NavMetric label="Rows" value={!isCalendar && isResults ? rowsCount.toLocaleString() : '-'} />
+              <NavMetric label="Columns" value={!isCalendar && isResults ? columnsCount.toLocaleString() : '-'} />
+              <NavMetric label="Mode" value={isCalendar ? 'Calendar' : isResults ? 'Results' : 'Upload'} />
+            </div>
+
+            <div className="flex flex-wrap gap-2 md:justify-end">
+              {isCalendar ? (
+                <span className="inline-flex items-center justify-center gap-2 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-semibold text-violet-700">
+                  <CalendarGlyph />
+                  Task planner
+                </span>
+              ) : isResults ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={onSaveToMySql}
+                    disabled={savingToMySql || rowsCount === 0}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <DatabaseGlyph />
+                    {savingToMySql ? 'Saving...' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onUploadAnother}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                  >
+                    <UploadGlyph />
+                    New upload
+                  </button>
+                </>
+              ) : (
+                <span className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600">
+                  <UploadGlyph />
+                  Upload Excel
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
   );
 }
 
 function LandingPage({ loading, error, onUpload, fileName }) {
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-7xl items-center">
+    <div className="mx-auto flex min-h-[calc(100vh-8rem)] w-full max-w-7xl items-center">
       <div className="grid w-full gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
         <section className="relative overflow-hidden rounded-[2.25rem] border border-white/70 bg-white/70 p-7 shadow-glow backdrop-blur md:p-10">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(14,165,233,0.15),_transparent_35%),radial-gradient(circle_at_bottom_left,_rgba(59,130,246,0.12),_transparent_28%)]" />
@@ -270,9 +398,11 @@ function ResultsPage({
   onSaveToMySql,
   onConfirmSaveToMySql,
   onCancelSaveToMySql,
+  onCloseSaveSuccess,
   savingToMySql
   ,
-  saveDialogOpen
+  saveDialogOpen,
+  saveSuccessDialogOpen
 }) {
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
@@ -366,6 +496,13 @@ function ResultsPage({
           onConfirm={onConfirmSaveToMySql}
           onCancel={onCancelSaveToMySql}
           savingToMySql={savingToMySql}
+        />
+      ) : null}
+
+      {saveSuccessDialogOpen ? (
+        <SaveSuccessModal
+          message={success || 'Data saved successfully.'}
+          onClose={onCloseSaveSuccess}
         />
       ) : null}
     </div>
@@ -494,6 +631,43 @@ function SaveConfirmModal({ fileName, rowsCount, columnsCount, onConfirm, onCanc
   );
 }
 
+function NavMetric({ label, value }) {
+  return (
+    <div className="min-w-[5.5rem] rounded-2xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+      <div className="text-[10px] font-semibold uppercase text-slate-500">{label}</div>
+      <div className="mt-0.5 truncate text-sm font-bold text-slate-950">{value}</div>
+    </div>
+  );
+}
+
+function SaveSuccessModal({ message, onClose }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+      <button
+        type="button"
+        className="absolute inset-0 bg-slate-950/65 backdrop-blur-md"
+        onClick={onClose}
+        aria-label="Return to results page"
+      />
+
+      <div className="relative w-full max-w-md overflow-hidden rounded-[2rem] border border-emerald-100 bg-white p-6 text-center shadow-[0_30px_100px_rgba(15,23,42,0.28)]">
+        <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-600 ring-8 ring-emerald-50/60">
+          <CheckGlyph />
+        </div>
+        <h3 className="mt-5 text-2xl font-bold text-slate-950">Data saved successfully</h3>
+        <p className="mt-3 text-sm leading-6 text-slate-600">{message}</p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-6 w-full rounded-2xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+        >
+          Return to page
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function MiniMetricLight({ label, value }) {
   return (
     <div className="rounded-2xl border border-white/10 bg-white/6 px-4 py-3 shadow-inner shadow-black/10">
@@ -534,6 +708,45 @@ function DatabaseGlyph() {
       <path d="M5 5v6c0 1.66 3.13 3 7 3s7-1.34 7-3V5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
       <path d="M5 11v6c0 1.66 3.13 3 7 3s7-1.34 7-3v-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
       <path d="M5 17v2c0 1.66 3.13 3 7 3s7-1.34 7-3v-2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function WorkbookGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-6 w-6">
+      <path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M8 7h7M8 11h8M8 15h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M5 3v18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function UploadGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-5 w-5">
+      <path d="M12 16V4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <path d="m7 9 5-5 5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CalendarGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-5 w-5">
+      <path d="M7 3v3M17 3v3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" stroke="currentColor" strokeWidth="2" />
+      <path d="M3 10h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CheckGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className="h-8 w-8">
+      <path d="M20 6 9 17l-5-5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
